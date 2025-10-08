@@ -1,0 +1,1508 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  MODERATOR
+  AMBASSADOR
+  HOST
+  SUPER_ADMIN
+  CONTENT_MODERATOR
+  SUPPORT_AGENT
+  FINANCIAL_MANAGER
+  MARKETING_MANAGER
+  ANALYST
+  DEVELOPER
+}
+
+enum PoliticalView {
+  LIBERAL
+  CONSERVATIVE
+  MODERATE
+  LIBERTARIAN
+  SOCIALIST
+  APOLITICAL
+}
+
+enum ActivityType {
+  SPORTS
+  ARTS
+  MUSIC
+  TRAVEL
+  TECHNOLOGY
+  EDUCATION
+  VOLUNTEERING
+  BUSINESS
+  ENTERTAINMENT
+  LIFESTYLE
+}
+
+enum ConnectionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  BLOCKED
+}
+
+enum ReportType {
+  HARASSMENT
+  SPAM
+  INAPPROPRIATE_CONTENT
+  FAKE_PROFILE
+  OTHER
+}
+
+enum NotificationType {
+  NEW_MATCH
+  MESSAGE_RECEIVED
+  CONNECTION_REQUEST
+  CONNECTION_ACCEPTED
+  SYSTEM_UPDATE
+  ACTIVITY_INVITE
+  ACTIVITY_REMINDER
+  ACHIEVEMENT_UNLOCKED
+  SAFETY_ALERT
+  VERIFICATION_REQUIRED
+  PREMIUM_EXPIRING
+  MATCH_SUGGESTION
+  CONVERSATION_STARTER
+  WEEKLY_DIGEST
+  EMERGENCY_CONTACT
+}
+
+model User {
+  id                String        @id @default(cuid())
+  email             String        @unique
+  username          String        @unique
+  password          String
+  firstName         String
+  lastName          String
+  dateOfBirth       DateTime
+  location          String
+  politicalView     PoliticalView
+  interests         String[]      // Array of interest tags
+  background        String?       // Optional background description
+  bio               String?       // User bio
+  profileImage      String?       // URL to profile image
+  isVerified        Boolean       @default(false)
+  isActive          Boolean       @default(true)
+  role              UserRole      @default(USER)
+  lastActive        DateTime      @default(now())
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  // Relations
+  activities        UserActivity[]
+  connections       Connection[]  @relation("UserConnections")
+  connectedTo       Connection[]  @relation("ConnectedTo")
+  messages          Message[]     @relation("SenderMessages")
+  receivedMessages  Message[]     @relation("ReceiverMessages")
+  notifications     Notification[]
+  reports           Report[]      @relation("Reporter")
+  reportedBy        Report[]      @relation("ReportedUser")
+  refreshTokens     RefreshToken[]
+  matchingProfile   MatchingProfile?
+
+  // New advanced feature relations
+  behaviorData      UserBehaviorData?
+  identityVerification IdentityVerification?
+  backgroundCheck   BackgroundCheck?
+  reputation        UserReputation?
+  trustedContacts   TrustedContact[]
+  safetyCheckIns    SafetyCheckIn[]
+  privacySettings   PrivacySettings?
+  blockedUsers      BlockedUser[] @relation("UserBlocks")
+  blockedBy         BlockedUser[] @relation("BlockedBy")
+  mutedUsers        MutedUser[] @relation("UserMutes")
+  mutedBy           MutedUser[] @relation("MutedBy")
+  notificationPreferences NotificationPreferences?
+  activityParticipants ActivityParticipant[]
+  activityWaitlist  ActivityWaitlist[]
+  activityPhotos    ActivityPhoto[]
+  activityChatMessages ActivityChatMessage[]
+  
+  // Phase 2: Gamification & Community relations
+  achievements      UserAchievement[]
+  level             UserLevel?
+  referrals         Referral[] @relation("UserReferrals")
+  referredBy        Referral? @relation("ReferredBy")
+  challenges        UserChallenge[]
+  successStories    SuccessStory[]
+  communityPosts    CommunityPost[]
+  postLikes         PostLike[]
+  postComments      PostComment[]
+  hostedEvents      VirtualEvent[]
+  eventAttendances  EventAttendee[]
+  sentVoiceMessages VoiceMessage[] @relation("SentVoiceMessages")
+  receivedVoiceMessages VoiceMessage[] @relation("ReceivedVoiceMessages")
+  initiatedCalls    VideoCall[] @relation("InitiatedCalls")
+  participatedCalls VideoCall[] @relation("ParticipatedCalls")
+  sentimentAnalysis SentimentAnalysis[]
+
+  // Admin relations
+  adminUser             AdminUser?
+  supportTickets        SupportTicket[]
+  userReportsAsReporter UserReport[]     @relation("ReporterUserReports")
+  userReportsAsReported UserReport[]     @relation("ReportedUserReports")
+
+  // AI Assistant relations
+  conversations         Conversation[]
+  assistantFeedback     AssistantFeedback[]
+
+  @@map("users")
+}
+
+model MatchingProfile {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Demographics for matching
+  ageRange              Int[]    // Preferred age range [min, max]
+  locationRadius        Int     @default(50) // km
+  politicalPreference   String   @default("opposite") // "opposite", "similar", "any"
+  activityWeight        Float    @default(0.3)
+  demographicWeight     Float    @default(0.3)
+  ageWeight             Float    @default(0.2)
+  locationWeight        Float    @default(0.2)
+  
+  // Safety settings
+  safetyThreshold       Float    @default(0.7)
+  allowMessages         Boolean  @default(true)
+  showLocation          Boolean  @default(false)
+  showPoliticalView      Boolean  @default(true)
+  
+  // Activity preferences
+  preferredActivities   ActivityType[]
+  blockedUsers         String[] // Array of user IDs to block from matching
+  
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@map("matching_profiles")
+}
+
+model Activity {
+  id          String       @id @default(cuid())
+  name        String
+  description String?
+  type        ActivityType
+  location    String?
+  date        DateTime?
+  isPublic    Boolean      @default(true)
+  createdBy   String       // User ID who created the activity
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  // Relations
+  userActivities UserActivity[]
+  
+  // New advanced feature relations
+  participants ActivityParticipant[]
+  waitlist     ActivityWaitlist[]
+  photos       ActivityPhoto[]
+  chat         ActivityChat?
+
+  @@map("activities")
+}
+
+model UserActivity {
+  id         String   @id @default(cuid())
+  userId     String
+  activityId String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  joinedAt   DateTime @default(now())
+  isActive   Boolean  @default(true)
+
+  @@unique([userId, activityId])
+  @@map("user_activities")
+}
+
+model Connection {
+  id          String           @id @default(cuid())
+  requesterId String
+  receiverId  String
+  status      ConnectionStatus @default(PENDING)
+  message     String?          // Optional connection request message
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  // Relations
+  requester   User @relation("UserConnections", fields: [requesterId], references: [id], onDelete: Cascade)
+  receiver   User @relation("ConnectedTo", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, receiverId])
+  @@map("connections")
+}
+
+model Message {
+  id         String   @id @default(cuid())
+  senderId   String
+  receiverId String
+  content    String
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Relations
+  sender     User @relation("SenderMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User @relation("ReceiverMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@map("messages")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  data      Json?            // Additional notification data
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  // Relations
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model Report {
+  id          String     @id @default(cuid())
+  reporterId  String
+  reportedId  String
+  type        ReportType
+  description String?
+  status      String     @default("PENDING") // PENDING, REVIEWED, RESOLVED, DISMISSED
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  // Relations
+  reporter    User @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported    User @relation("ReportedUser", fields: [reportedId], references: [id], onDelete: Cascade)
+
+  @@map("reports")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  // Relations
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model MatchingScore {
+  id           String   @id @default(cuid())
+  userId1     String
+  userId2     String
+  score       Float
+  breakdown   Json     // Detailed scoring breakdown
+  createdAt   DateTime @default(now())
+
+  @@unique([userId1, userId2])
+  @@map("matching_scores")
+}
+
+// AI-Powered Smart Matching Engine
+model AIMatchingModel {
+  id              String   @id @default(cuid())
+  version         String   @unique
+  algorithmType   String   // "neural_network", "collaborative_filtering", "hybrid"
+  modelData       Json     // Serialized model parameters
+  trainingData    Json     // Training dataset metadata
+  performance     Json     // Accuracy, precision, recall metrics
+  isActive        Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("ai_matching_models")
+}
+
+model UserBehaviorData {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Interaction metrics
+  successfulConnections Int    @default(0)
+  conversationDuration  Float @default(0) // Total minutes
+  meetingCompletion     Int   @default(0)
+  messageCount          Int   @default(0)
+  activityParticipation Int  @default(0)
+  
+  // Quality metrics
+  averageConversationQuality Float @default(0)
+  responseTime                Float @default(0)
+  engagementScore             Float @default(0)
+  
+  // Learning data
+  preferencesLearned Json     // ML-learned preferences
+  behaviorPatterns  Json     // Detected patterns
+  lastUpdated       DateTime @default(now())
+
+  @@unique([userId])
+  @@map("user_behavior_data")
+}
+
+// Safety & Trust System
+model IdentityVerification {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Verification types
+  idDocumentUploaded Boolean @default(false)
+  selfieVerified     Boolean @default(false)
+  phoneVerified      Boolean @default(false)
+  emailVerified      Boolean @default(false)
+  
+  // Verification data
+  documentType       String?  // "passport", "drivers_license", "national_id"
+  documentUrl         String?
+  selfieUrl           String?
+  verificationScore   Float   @default(0)
+  
+  // Status
+  status             String   @default("PENDING") // PENDING, VERIFIED, REJECTED, EXPIRED
+  verifiedAt         DateTime?
+  expiresAt          DateTime?
+  rejectionReason    String?
+  
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@map("identity_verifications")
+}
+
+model BackgroundCheck {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Check types
+  criminalCheck     Boolean  @default(false)
+  employmentCheck   Boolean  @default(false)
+  educationCheck    Boolean  @default(false)
+  
+  // Results
+  status            String   @default("PENDING") // PENDING, CLEAR, FLAGGED, ERROR
+  score             Float    @default(0)
+  details           Json?
+  
+  // Provider info
+  provider          String?  // Third-party service used
+  providerId        String?
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("background_checks")
+}
+
+model UserReputation {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Reputation metrics
+  overallScore      Float    @default(0)
+  safetyScore       Float    @default(0)
+  communicationScore Float  @default(0)
+  reliabilityScore  Float    @default(0)
+  
+  // Counters
+  positiveInteractions Int   @default(0)
+  negativeInteractions Int   @default(0)
+  reportsReceived     Int   @default(0)
+  reportsResolved     Int   @default(0)
+  
+  // Trust indicators
+  isTrusted         Boolean  @default(false)
+  trustLevel        String   @default("NEW") // NEW, TRUSTED, VERIFIED, AMBASSADOR
+  
+  lastUpdated       DateTime @default(now())
+
+  @@map("user_reputations")
+}
+
+model TrustedContact {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Contact info
+  name              String
+  email             String
+  phone             String?
+  relationship      String   // "family", "friend", "colleague", "other"
+  
+  // Permissions
+  canReceiveAlerts  Boolean @default(true)
+  canViewLocation    Boolean @default(false)
+  canViewActivities  Boolean @default(false)
+  
+  // Status
+  isActive          Boolean  @default(true)
+  verifiedAt        DateTime?
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("trusted_contacts")
+}
+
+model SafetyCheckIn {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Check-in details
+  activityId        String?
+  location          String?
+  expectedDuration  Int?     // minutes
+  actualDuration    Int?     // minutes
+  
+  // Safety status
+  status            String   @default("ACTIVE") // ACTIVE, COMPLETED, OVERDUE, EMERGENCY
+  checkInTime       DateTime @default(now())
+  checkOutTime      DateTime?
+  
+  // Emergency handling
+  emergencyTriggered Boolean @default(false)
+  emergencyContactsNotified Boolean @default(false)
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("safety_check_ins")
+}
+
+// Advanced Privacy Controls
+model PrivacySettings {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Visibility controls
+  profileVisibility String   @default("PUBLIC") // PUBLIC, FRIENDS_ONLY, PRIVATE
+  locationVisibility String  @default("APPROXIMATE") // EXACT, APPROXIMATE, HIDDEN
+  activityVisibility String  @default("PUBLIC") // PUBLIC, FRIENDS_ONLY, PRIVATE
+  
+  // Information disclosure
+  showAge           Boolean  @default(true)
+  showLocation      Boolean  @default(true)
+  showPoliticalView Boolean  @default(true)
+  showInterests     Boolean  @default(true)
+  
+  // Communication controls
+  allowMessages     Boolean  @default(true)
+  allowConnectionRequests Boolean @default(true)
+  allowActivityInvites Boolean  @default(true)
+  
+  // Data controls
+  dataPortability   Boolean  @default(true)
+  rightToBeForgotten Boolean  @default(true)
+  analyticsOptIn    Boolean  @default(true)
+  
+  // Anonymous mode
+  anonymousMode     Boolean  @default(false)
+  anonymousDuration Int?     // minutes
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("privacy_settings")
+}
+
+model BlockedUser {
+  id                String   @id @default(cuid())
+  blockerId         String
+  blockedId         String
+  blocker           User     @relation("UserBlocks", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked           User     @relation("BlockedBy", fields: [blockedId], references: [id], onDelete: Cascade)
+  
+  reason            String?  // Optional reason for blocking
+  createdAt         DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+  @@map("blocked_users")
+}
+
+model MutedUser {
+  id                String   @id @default(cuid())
+  muterId           String
+  mutedId           String
+  muter             User     @relation("UserMutes", fields: [muterId], references: [id], onDelete: Cascade)
+  muted             User     @relation("MutedBy", fields: [mutedId], references: [id], onDelete: Cascade)
+  
+  muteType          String   @default("MESSAGES") // MESSAGES, NOTIFICATIONS, ALL
+  expiresAt         DateTime?
+  createdAt         DateTime @default(now())
+
+  @@unique([muterId, mutedId])
+  @@map("muted_users")
+}
+
+// Intelligent Notification System
+model NotificationPreferences {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Channel preferences
+  emailEnabled      Boolean  @default(true)
+  pushEnabled       Boolean  @default(true)
+  smsEnabled        Boolean  @default(false)
+  inAppEnabled      Boolean  @default(true)
+  
+  // Type preferences
+  newMatchEnabled   Boolean  @default(true)
+  messageEnabled    Boolean  @default(true)
+  connectionEnabled Boolean  @default(true)
+  activityEnabled   Boolean  @default(true)
+  systemEnabled     Boolean  @default(true)
+  
+  // Timing preferences
+  quietHoursStart   String?  // HH:MM format
+  quietHoursEnd     String?  // HH:MM format
+  timezone          String   @default("UTC")
+  
+  // Digest preferences
+  dailyDigest       Boolean  @default(false)
+  weeklyDigest      Boolean  @default(true)
+  digestTime        String   @default("09:00")
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("notification_preferences")
+}
+
+model NotificationTemplate {
+  id                String   @id @default(cuid())
+  type              NotificationType
+  channel           String   // EMAIL, PUSH, SMS, IN_APP
+  
+  // Template content
+  subject           String?  // For email
+  title             String
+  message           String
+  actionUrl         String?
+  
+  // Styling
+  icon              String?
+  color             String?
+  priority          String   @default("NORMAL") // LOW, NORMAL, HIGH, URGENT
+  
+  // Localization
+  language          String   @default("en")
+  
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([type, channel, language])
+  @@map("notification_templates")
+}
+
+// Comprehensive Activity System
+model ActivityTemplate {
+  id                String   @id @default(cuid())
+  name              String
+  description       String
+  category          ActivityType
+  tags              String[]
+  
+  // Template data
+  suggestedDuration Int?     // minutes
+  suggestedLocation String?
+  requirements      String[]
+  materials         String[]
+  
+  // Metadata
+  popularity        Int      @default(0)
+  successRate       Float    @default(0)
+  averageRating     Float    @default(0)
+  
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("activity_templates")
+}
+
+model ActivityParticipant {
+  id                String   @id @default(cuid())
+  activityId        String
+  userId            String
+  activity          Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Participation details
+  status            String   @default("PENDING") // PENDING, CONFIRMED, WAITLIST, CANCELLED
+  joinedAt          DateTime @default(now())
+  confirmedAt       DateTime?
+  
+  // Feedback
+  rating            Int?     // 1-5 stars
+  review            String?
+  feedbackAt        DateTime?
+  
+  // Attendance
+  attended          Boolean  @default(false)
+  checkedInAt       DateTime?
+  checkedOutAt      DateTime?
+
+  @@unique([activityId, userId])
+  @@map("activity_participants")
+}
+
+model ActivityWaitlist {
+  id                String   @id @default(cuid())
+  activityId        String
+  userId            String
+  activity          Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  position          Int
+  joinedAt          DateTime @default(now())
+  notifiedAt        DateTime?
+  
+  @@unique([activityId, userId])
+  @@map("activity_waitlist")
+}
+
+model ActivityPhoto {
+  id                String   @id @default(cuid())
+  activityId        String
+  userId            String
+  activity          Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  url               String
+  caption           String?
+  isPublic          Boolean  @default(true)
+  
+  createdAt         DateTime @default(now())
+
+  @@map("activity_photos")
+}
+
+model ActivityChat {
+  id                String   @id @default(cuid())
+  activityId        String
+  activity          Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  
+  // Chat settings
+  isActive          Boolean  @default(true)
+  allowAllMembers   Boolean  @default(true)
+  allowGuests       Boolean  @default(false)
+  
+  // Relations
+  messages          ActivityChatMessage[]
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([activityId])
+  @@map("activity_chats")
+}
+
+model ActivityChatMessage {
+  id                String   @id @default(cuid())
+  chatId            String
+  userId            String
+  chat              ActivityChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  content           String
+  messageType       String   @default("TEXT") // TEXT, IMAGE, FILE, SYSTEM
+  
+  // Metadata
+  isEdited          Boolean  @default(false)
+  editedAt          DateTime?
+  isDeleted         Boolean  @default(false)
+  deletedAt         DateTime?
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("activity_chat_messages")
+}
+
+// Phase 2: Gamification & Rewards System
+model Achievement {
+  id                String   @id @default(cuid())
+  name              String   @unique
+  description       String
+  icon              String
+  category          String   // "CONNECTION", "ACTIVITY", "COMMUNITY", "SAFETY"
+  
+  // Requirements
+  requirements      Json     // Criteria for unlocking
+  points            Int      @default(0)
+  rarity            String   @default("COMMON") // COMMON, RARE, EPIC, LEGENDARY
+  
+  // Metadata
+  isActive          Boolean  @default(true)
+  
+  // Relations
+  userAchievements  UserAchievement[]
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("achievements")
+}
+
+model UserAchievement {
+  id                String   @id @default(cuid())
+  userId            String
+  achievementId      String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement       Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  
+  unlockedAt        DateTime @default(now())
+  progress          Int      @default(0)
+  isCompleted       Boolean  @default(false)
+
+  @@unique([userId, achievementId])
+  @@map("user_achievements")
+}
+
+model UserLevel {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Level data
+  currentLevel      Int      @default(1)
+  currentXP         Int      @default(0)
+  totalXP           Int      @default(0)
+  
+  // Streaks
+  currentStreak     Int      @default(0)
+  longestStreak     Int      @default(0)
+  lastActivityDate  DateTime?
+  
+  // Stats
+  connectionsMade   Int      @default(0)
+  activitiesJoined  Int      @default(0)
+  messagesSent      Int      @default(0)
+  hoursSpent        Float    @default(0)
+  
+  lastUpdated       DateTime @default(now())
+
+  @@map("user_levels")
+}
+
+model Leaderboard {
+  id                String   @id @default(cuid())
+  type              String   // "CONNECTIONS", "ACTIVITIES", "MESSAGES", "XP"
+  period            String   // "DAILY", "WEEKLY", "MONTHLY", "ALL_TIME"
+  
+  // Leaderboard data
+  entries           Json     // Array of user rankings
+  lastUpdated       DateTime @default(now())
+  
+  // Metadata
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+
+  @@unique([type, period])
+  @@map("leaderboards")
+}
+
+model Referral {
+  id                String   @id @default(cuid())
+  referrerId        String
+  referredId        String   @unique
+  referrer          User     @relation("UserReferrals", fields: [referrerId], references: [id], onDelete: Cascade)
+  referred          User     @relation("ReferredBy", fields: [referredId], references: [id], onDelete: Cascade)
+  
+  // Referral data
+  referralCode      String   @unique
+  status            String   @default("PENDING") // PENDING, COMPLETED, EXPIRED
+  rewardEarned      Boolean  @default(false)
+  
+  // Tracking
+  signupAt          DateTime?
+  completedAt       DateTime?
+  expiresAt         DateTime?
+  
+  createdAt         DateTime @default(now())
+
+  @@unique([referrerId, referredId])
+  @@map("referrals")
+}
+
+model Challenge {
+  id                String   @id @default(cuid())
+  name              String
+  description       String
+  category          String   // "CONNECTION", "ACTIVITY", "COMMUNITY"
+  
+  // Challenge details
+  requirements      Json     // Criteria for completion
+  reward            Json     // Rewards for completion
+  duration          Int      // Days
+  
+  // Timing
+  startDate         DateTime
+  endDate           DateTime
+  isActive          Boolean  @default(true)
+  
+  // Stats
+  participants      Int      @default(0)
+  completions       Int      @default(0)
+  
+  // Relations
+  userChallenges    UserChallenge[]
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("challenges")
+}
+
+model UserChallenge {
+  id                String   @id @default(cuid())
+  userId            String
+  challengeId       String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge         Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  
+  // Progress
+  progress          Int      @default(0)
+  isCompleted       Boolean  @default(false)
+  completedAt       DateTime?
+  
+  // Rewards
+  rewardClaimed     Boolean  @default(false)
+  rewardClaimedAt   DateTime?
+  
+  joinedAt          DateTime @default(now())
+
+  @@unique([userId, challengeId])
+  @@map("user_challenges")
+}
+
+// Social Proof & Community Building
+model SuccessStory {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Story content
+  title             String
+  content           String
+  category          String   // "CONNECTION", "ACTIVITY", "PERSONAL_GROWTH"
+  
+  // Media
+  images            String[]
+  videoUrl          String?
+  
+  // Metadata
+  isPublic          Boolean  @default(true)
+  isFeatured        Boolean  @default(false)
+  likes             Int      @default(0)
+  views             Int      @default(0)
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("success_stories")
+}
+
+model CommunityPost {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Post content
+  content           String
+  type              String   @default("TEXT") // TEXT, IMAGE, VIDEO, POLL
+  mediaUrls         String[]
+  
+  // Engagement
+  likes             Int      @default(0)
+  comments          Int      @default(0)
+  shares            Int      @default(0)
+  
+  // Moderation
+  isApproved        Boolean  @default(false)
+  moderatedAt       DateTime?
+  moderatedBy       String?
+  
+  // Relations
+  postLikes         PostLike[]
+  postComments      PostComment[]
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("community_posts")
+}
+
+model PostLike {
+  id                String   @id @default(cuid())
+  postId            String
+  userId            String
+  post              CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt         DateTime @default(now())
+
+  @@unique([postId, userId])
+  @@map("post_likes")
+}
+
+model PostComment {
+  id                String   @id @default(cuid())
+  postId            String
+  userId            String
+  post              CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  content           String
+  parentId          String?  // For nested comments
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("post_comments")
+}
+
+model VirtualEvent {
+  id                String   @id @default(cuid())
+  title             String
+  description       String
+  hostId            String
+  host              User     @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  
+  // Event details
+  eventType         String   // "WEBINAR", "WORKSHOP", "PANEL", "SOCIAL"
+  platform          String   // "ZOOM", "GOOGLE_MEET", "CUSTOM"
+  meetingUrl        String?
+  
+  // Timing
+  startDate         DateTime
+  endDate           DateTime
+  timezone          String   @default("UTC")
+  
+  // Capacity
+  maxAttendees      Int?
+  currentAttendees  Int      @default(0)
+  
+  // Status
+  status            String   @default("SCHEDULED") // SCHEDULED, LIVE, ENDED, CANCELLED
+  isPublic          Boolean  @default(true)
+  
+  // Relations
+  attendees         EventAttendee[]
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("virtual_events")
+}
+
+model EventAttendee {
+  id                String   @id @default(cuid())
+  eventId           String
+  userId            String
+  event             VirtualEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  status            String   @default("REGISTERED") // REGISTERED, ATTENDED, NO_SHOW
+  registeredAt      DateTime @default(now())
+  attendedAt        DateTime?
+
+  @@unique([eventId, userId])
+  @@map("event_attendees")
+}
+
+// Enhanced Communication Tools
+model VoiceMessage {
+  id                String   @id @default(cuid())
+  senderId          String
+  receiverId        String
+  sender            User     @relation("SentVoiceMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver          User     @relation("ReceivedVoiceMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  
+  // Message data
+  audioUrl          String
+  duration          Int      // seconds
+  transcription     String?
+  
+  // Status
+  isRead            Boolean  @default(false)
+  isTranscribed     Boolean  @default(false)
+  
+  createdAt         DateTime @default(now())
+
+  @@map("voice_messages")
+}
+
+model VideoCall {
+  id                String   @id @default(cuid())
+  initiatorId       String
+  participantId     String
+  initiator         User     @relation("InitiatedCalls", fields: [initiatorId], references: [id], onDelete: Cascade)
+  participant       User     @relation("ParticipatedCalls", fields: [participantId], references: [id], onDelete: Cascade)
+  
+  // Call details
+  callType          String   @default("ONE_ON_ONE") // ONE_ON_ONE, GROUP, ACTIVITY
+  platform          String   // "WEBRTC", "ZOOM", "GOOGLE_MEET"
+  meetingUrl        String?
+  
+  // Timing
+  startedAt         DateTime @default(now())
+  endedAt           DateTime?
+  duration          Int?     // minutes
+  
+  // Status
+  status            String   @default("ACTIVE") // ACTIVE, ENDED, FAILED
+  
+  @@map("video_calls")
+}
+
+model ConversationStarter {
+  id                String   @id @default(cuid())
+  category          String   // "INTERESTS", "BACKGROUND", "ACTIVITIES", "GENERAL"
+  question          String
+  suggestions       String[] // Suggested responses
+  
+  // Metadata
+  popularity        Int      @default(0)
+  successRate       Float    @default(0)
+  isActive          Boolean  @default(true)
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("conversation_starters")
+}
+
+model SentimentAnalysis {
+  id                String   @id @default(cuid())
+  messageId         String
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Analysis results
+  sentiment         String   // "POSITIVE", "NEGATIVE", "NEUTRAL", "CONCERNING"
+  confidence        Float
+  emotions          Json     // Detected emotions
+  keywords          String[]
+  
+  // Recommendations
+  suggestedAction   String?  // "ESCALATE", "SUPPORT", "NONE"
+  
+  analyzedAt        DateTime @default(now())
+
+  @@map("sentiment_analysis")
+}
+
+// ==============================================
+// ADMIN DASHBOARD MODELS
+// ==============================================
+
+enum AdminActionType {
+  USER_CREATED
+  USER_UPDATED
+  USER_SUSPENDED
+  USER_UNSUSPENDED
+  USER_BANNED
+  USER_DELETED
+  CONTENT_MODERATED
+  CONTENT_APPROVED
+  CONTENT_REJECTED
+  CONTENT_REMOVED
+  ACTIVITY_CREATED
+  ACTIVITY_UPDATED
+  ACTIVITY_CANCELLED
+  ACTIVITY_FEATURED
+  PAYMENT_PROCESSED
+  REFUND_ISSUED
+  EMAIL_SENT
+  NOTIFICATION_SENT
+  SYSTEM_CONFIG_CHANGED
+  FEATURE_FLAG_TOGGLED
+  LOGIN_SUCCESS
+  LOGIN_FAILED
+  PERMISSION_GRANTED
+  PERMISSION_REVOKED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  PENDING_USER
+  RESOLVED
+  CLOSED
+}
+
+enum TicketCategory {
+  TECHNICAL_SUPPORT
+  ACCOUNT_ISSUES
+  PAYMENT_PROBLEMS
+  CONTENT_REPORT
+  FEATURE_REQUEST
+  BUG_REPORT
+  GENERAL_INQUIRY
+  SAFETY_CONCERN
+}
+
+enum FeatureFlagStatus {
+  ENABLED
+  DISABLED
+  GRADUAL_ROLLOUT
+  A_B_TEST
+}
+
+enum ReportStatus {
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  ESCALATED
+}
+
+enum AuditLogLevel {
+  INFO
+  WARNING
+  ERROR
+  CRITICAL
+}
+
+// Admin Users (extends User model)
+model AdminUser {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Admin-specific fields
+  role              UserRole
+  permissions       Json     // Granular permissions object
+  isActive          Boolean  @default(true)
+  lastLoginAt       DateTime?
+  loginCount        Int      @default(0)
+  failedLoginCount  Int      @default(0)
+  twoFactorEnabled  Boolean  @default(false)
+  twoFactorSecret   String?
+  ipWhitelist       String[] // Allowed IP addresses
+  
+  // Audit fields
+  createdBy         String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  // Relations
+  auditLogs         AuditLog[]
+  supportTickets    SupportTicket[]
+  moderationActions ModerationAction[]
+  
+  @@map("admin_users")
+}
+
+// Audit Logging
+model AuditLog {
+  id          String           @id @default(cuid())
+  adminId     String
+  admin       AdminUser        @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  
+  action      AdminActionType
+  resource    String           // "user", "activity", "content", etc.
+  resourceId  String?          // ID of the affected resource
+  details     Json?            // Additional action details
+  
+  ipAddress   String?
+  userAgent   String?
+  level       AuditLogLevel    @default(INFO)
+  
+  createdAt   DateTime         @default(now())
+  
+  @@map("audit_logs")
+}
+
+// Support Ticket System
+model SupportTicket {
+  id          String           @id @default(cuid())
+  ticketNumber String          @unique
+  
+  // Ticket details
+  subject     String
+  description String
+  category    TicketCategory
+  priority    TicketPriority   @default(MEDIUM)
+  status      TicketStatus     @default(OPEN)
+  
+  // User information
+  userId      String?
+  user        User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userEmail   String
+  userName    String
+  
+  // Assignment
+  assignedTo String?
+  assignedAdmin AdminUser?     @relation(fields: [assignedTo], references: [id], onDelete: SetNull)
+  
+  // Resolution
+  resolution String?
+  resolvedAt DateTime?
+  closedAt   DateTime?
+  
+  // Metadata
+  tags        String[]
+  attachments String[] // File URLs
+  
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  
+  // Relations
+  messages    TicketMessage[]
+  
+  @@map("support_tickets")
+}
+
+// Ticket Messages
+model TicketMessage {
+  id        String         @id @default(cuid())
+  ticketId  String
+  ticket    SupportTicket  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  
+  // Message details
+  content   String
+  isInternal Boolean       @default(false) // Internal admin notes
+  
+  // Sender
+  senderId  String?        // Admin ID if internal, null if from user
+  senderEmail String?      // User email if from user
+  
+  // Attachments
+  attachments String[]     // File URLs
+  
+  createdAt DateTime       @default(now())
+  
+  @@map("ticket_messages")
+}
+
+// Content Moderation
+model ModerationAction {
+  id          String           @id @default(cuid())
+  adminId     String
+  admin       AdminUser        @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  
+  // Content details
+  contentType String           // "message", "profile", "activity", "photo"
+  contentId   String
+  content     Json             // Snapshot of the content
+  
+  // Action details
+  action      String           // "approve", "reject", "remove", "warn", "ban"
+  reason      String
+  severity    String           // "low", "medium", "high", "critical"
+  
+  // Additional data
+  metadata    Json?            // Additional context
+  appealId    String?          // If this action was appealed
+  
+  createdAt   DateTime         @default(now())
+  
+  @@map("moderation_actions")
+}
+
+// Feature Flags
+model FeatureFlag {
+  id          String             @id @default(cuid())
+  name        String             @unique
+  description String
+  status      FeatureFlagStatus  @default(DISABLED)
+  
+  // Rollout configuration
+  rolloutPercentage Int         @default(0) // 0-100
+  targetSegments     String[]    // User segments to target
+  excludeSegments    String[]    // User segments to exclude
+  
+  // A/B Testing
+  abTestVariant      String?     // "A", "B", "C", etc.
+  abTestWeight        Int?       // Weight for this variant
+  
+  // Scheduling
+  startDate          DateTime?
+  endDate            DateTime?
+  
+  // Metadata
+  createdBy          String
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  
+  @@map("feature_flags")
+}
+
+// System Configuration
+model SystemConfig {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       Json
+  description String?
+  category    String   // "matching", "notifications", "payments", etc.
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@map("system_config")
+}
+
+// Platform Analytics
+model PlatformAnalytics {
+  id          String   @id @default(cuid())
+  metricName  String
+  metricValue Float
+  metricDate  DateTime @db.Date
+  metadata    Json?    // Additional metric data
+  
+  createdAt   DateTime @default(now())
+  
+  @@unique([metricName, metricDate])
+  @@map("platform_analytics")
+}
+
+// Email Campaigns
+model EmailCampaign {
+  id          String   @id @default(cuid())
+  name        String
+  subject     String
+  content     String   // HTML content
+  template    String?  // Template used
+  
+  // Targeting
+  targetSegments String[] // User segments
+  targetCount    Int      // Number of users targeted
+  
+  // Scheduling
+  scheduledAt    DateTime?
+  sentAt         DateTime?
+  
+  // Results
+  sentCount      Int      @default(0)
+  deliveredCount Int      @default(0)
+  openedCount     Int      @default(0)
+  clickedCount    Int      @default(0)
+  unsubscribedCount Int   @default(0)
+  
+  // Status
+  status         String   @default("DRAFT") // "DRAFT", "SCHEDULED", "SENT", "CANCELLED"
+  
+  createdBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  
+  @@map("email_campaigns")
+}
+
+// Knowledge Base Articles
+model KnowledgeBaseArticle {
+  id          String   @id @default(cuid())
+  title       String
+  content     String
+  category    String
+  tags        String[]
+  
+  // SEO
+  slug        String   @unique
+  metaDescription String?
+  
+  // Status
+  isPublished Boolean  @default(false)
+  isFeatured  Boolean  @default(false)
+  
+  // Analytics
+  viewCount   Int      @default(0)
+  
+  // Author
+  authorId    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@map("knowledge_base_articles")
+}
+
+// User Reports (for admin review)
+model UserReport {
+  id          String       @id @default(cuid())
+  reporterId  String
+  reporter    User         @relation("ReporterUserReports", fields: [reporterId], references: [id], onDelete: Cascade)
+  
+  // Reported content
+  reportedUserId String?
+  reportedUser   User?      @relation("ReportedUserReports", fields: [reportedUserId], references: [id], onDelete: SetNull)
+  contentType    String     // "profile", "message", "activity", "photo"
+  contentId      String?
+  
+  // Report details
+  reason        String
+  description   String?
+  evidence      String[]    // Screenshots, URLs, etc.
+  
+  // Status
+  status        ReportStatus @default(PENDING)
+  reviewedBy    String?     // Admin ID
+  reviewedAt    DateTime?
+  resolution    String?
+  
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  
+  @@map("user_reports")
+}
+
+// AI Assistant Models
+model Conversation {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  Json     // Array of ChatMessage objects
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("conversations")
+}
+
+model AssistantFeedback {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversationId String
+  messageId      String
+  helpful        Boolean
+  feedback       String?
+  createdAt      DateTime @default(now())
+
+  @@map("assistant_feedback")
+}
